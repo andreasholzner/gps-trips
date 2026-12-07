@@ -155,6 +155,8 @@ Stories are grouped by the part of the archive they are about; a story's ID neve
 | [US-111](#us-111--komoot-privacy-on-the-trip-page)            | ✅     | Komoot privacy on the trip page              | [Trip page](#trip-page)                                             |
 | [US-112](#us-112--add-a-tag-to-the-selection-in-one-step)     | ✅     | Add a tag to the selection in one step       | [Tags](#tags)                                                       |
 | [US-113](#us-113--tags-in-the-trip-list)                      | ✅     | Tags in the trip list                        | [Trip list & map](#trip-list--map)                                  |
+| [US-114](#us-114--open-a-maps-item-in-a-new-tab)              | ✅     | Open a map's item in a new tab               | [Trip list & map](#trip-list--map)                                  |
+| [US-115](#us-115--filter-to-map-by-default)                   | ✅     | Filter to map by default                     | [Trip list & map](#trip-list--map)                                  |
 | [US-116](#us-116--progress-messages-from-console-programs)    | 📋     | Progress messages from console programs      | [Hosting & backup](#hosting--backup)                                |
 
 ### Maintaining this file
