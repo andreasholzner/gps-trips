@@ -10,6 +10,7 @@ use anyhow::Context;
 use super::kartverket::Register;
 use super::osm::place_from_feature;
 use super::PlaceWriter;
+use crate::progress::Progress;
 use crate::server::gpx::parse_gpx;
 use crate::server::name_suggestion::lookup_boxes;
 use crate::server::osmium;
@@ -27,8 +28,12 @@ const OSM_FILTERS: [&str; 7] = [
 ];
 
 /// Adds the places of the OSM extract `pbf` to `writer`; how many it found.
-pub async fn add_osm_extract(writer: &mut PlaceWriter, pbf: &Path) -> anyhow::Result<u64> {
-    let mut features = osmium::export(pbf, &OSM_FILTERS, "point,polygon")?;
+pub async fn add_osm_extract(
+    writer: &mut PlaceWriter,
+    pbf: &Path,
+    progress: &Progress,
+) -> anyhow::Result<u64> {
+    let mut features = osmium::export(pbf, &OSM_FILTERS, "point,polygon", progress)?;
     let mut found = 0;
     for feature in features.by_ref() {
         if let Some((place, id)) = place_from_feature(&feature?) {
@@ -43,14 +48,22 @@ pub async fn add_osm_extract(writer: &mut PlaceWriter, pbf: &Path) -> anyhow::Re
 }
 
 /// Adds the places of Kartverket's register, from its GML download at
-/// `gml` (EPSG:4258), to `writer`; how many it found.
-pub async fn add_kartverket(writer: &mut PlaceWriter, gml: &Path) -> anyhow::Result<u64> {
+/// `gml` (EPSG:4258), to `writer`; how many it found, each reported to
+/// `progress` (US-116).
+pub async fn add_kartverket(
+    writer: &mut PlaceWriter,
+    gml: &Path,
+    progress: &Progress,
+) -> anyhow::Result<u64> {
     let file = std::fs::File::open(gml).with_context(|| format!("opening {}", gml.display()))?;
+    progress.step(format!("Reading {}", osmium::file_name(gml)));
+    progress.count("places", None);
     let mut found = 0;
     for read in Register::new(BufReader::new(file)) {
         let (place, number) = read.with_context(|| format!("reading {}", gml.display()))?;
         writer.insert(&place, &number).await?;
         found += 1;
+        progress.advance(0);
     }
     Ok(found)
 }

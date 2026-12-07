@@ -27,6 +27,7 @@ use sqlx::{sqlite::SqliteConnectOptions, ConnectOptions, Connection};
 use tokio::io::AsyncWriteExt;
 
 use crate::config::storage::{BLOBS_SUBDIR, DB_FILENAME};
+use crate::progress::Progress;
 use crate::server::archive_client::{checked, ArchiveClient, ClientError};
 use crate::server::storage::is_safe_key;
 
@@ -74,32 +75,50 @@ impl From<reqwest::Error> for BackupError {
     }
 }
 
-/// Pull the archive at `options.url` into `options.target`.
-pub async fn run(options: &Options) -> Result<Report, BackupError> {
+/// Pull the archive at `options.url` into `options.target`, reporting each
+/// step to `progress` (US-116).
+pub async fn run(options: &Options, progress: &Progress) -> Result<Report, BackupError> {
     if !options.target.is_dir() {
         return Err(BackupError::NoTarget(options.target.clone()));
     }
+    progress.step("Signing in");
     let archive = ArchiveClient::sign_in(&options.url, &options.password).await?;
 
+    progress.step("Downloading the database snapshot");
     let partial = Partial(options.target.join(format!(".{DB_FILENAME}.partial")));
     download_snapshot(&archive, &partial.0).await?;
     let keys = photo_keys(&partial.0).await?;
 
     let photos = options.target.join(BLOBS_SUBDIR);
-    let mut report = Report::default();
-    for key in &keys {
-        let path = photos.join(key);
-        if path.is_file() {
-            report.kept += 1;
-        } else {
-            match fetch_photo(&archive, key, &path).await? {
-                Fetched::Stored => report.fetched += 1,
-                Fetched::NotFound => report.missing.push(key.clone()),
+    let to_fetch: Vec<&String> = keys
+        .iter()
+        .filter(|key| !photos.join(key).is_file())
+        .collect();
+    let mut report = Report {
+        kept: keys.len() - to_fetch.len(),
+        ..Report::default()
+    };
+    progress.step(format!(
+        "Fetching {} of {} photo files",
+        to_fetch.len(),
+        keys.len()
+    ));
+    progress.count("photo files", Some(to_fetch.len() as u64));
+    for key in to_fetch {
+        match fetch_photo(&archive, key, &photos.join(key)).await? {
+            Fetched::Stored(bytes) => {
+                report.fetched += 1;
+                progress.advance(bytes);
+            }
+            Fetched::NotFound => {
+                report.missing.push(key.clone());
+                progress.advance(0);
             }
         }
     }
 
     swap_in(&partial, &options.target.join(DB_FILENAME))?;
+    progress.step("Removing photo files the snapshot no longer names");
     report.removed = remove_unnamed(&photos, &keys)?;
     Ok(report)
 }
@@ -156,9 +175,9 @@ fn validate_key(key: &str) -> Result<(), BackupError> {
     }
 }
 
-/// Whether a photo arrived, or the server does not hold it.
+/// Whether a photo arrived, and its size, or the server does not hold it.
 enum Fetched {
-    Stored,
+    Stored(u64),
     NotFound,
 }
 
@@ -180,7 +199,7 @@ async fn fetch_photo(
     let partial = Partial(partial_name(to));
     tokio::fs::write(&partial.0, &bytes).await?;
     std::fs::rename(&partial.0, to)?;
-    Ok(Fetched::Stored)
+    Ok(Fetched::Stored(bytes.len() as u64))
 }
 
 /// Replace the backup's database with the snapshot. A WAL or shared-memory

@@ -7,6 +7,7 @@
 //! `docs/requirements.md` and `docs/adr/`.
 
 pub mod config;
+pub mod progress;
 pub mod server;
 
 /// The shared data models, re-exported so this crate's `crate::models::…`

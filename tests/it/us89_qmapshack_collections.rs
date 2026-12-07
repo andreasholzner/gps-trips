@@ -10,6 +10,7 @@ use crate::common::{
     self, delete, import_collection, import_sample, json_request, send, COLLECTION_GPX,
     COLLECTION_SINGLE_GPX, TEST_PASSWORD,
 };
+use trip_archive::progress::Progress;
 
 use axum::http::{Method, Request, StatusCode};
 use axum::middleware::{self, Next};
@@ -72,9 +73,14 @@ impl Archive {
     }
 
     pub(crate) async fn export(&self) -> qmapshack::ExportOutcome {
-        qmapshack::run_export(&self.url, TEST_PASSWORD, &self.config())
-            .await
-            .expect("export run")
+        qmapshack::run_export(
+            &self.url,
+            TEST_PASSWORD,
+            &self.config(),
+            &Progress::silent(),
+        )
+        .await
+        .expect("export run")
     }
 
     /// The exported target, opened as the exporter opens it.
@@ -448,7 +454,8 @@ async fn us89_a_run_without_the_complete_collection_list_writes_nothing() {
     ));
     let url = common::serve(failing).await;
 
-    let result = qmapshack::run_export(&url, TEST_PASSWORD, &archive.config()).await;
+    let result =
+        qmapshack::run_export(&url, TEST_PASSWORD, &archive.config(), &Progress::silent()).await;
 
     assert!(result.is_err(), "the run fails");
     assert!(

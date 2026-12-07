@@ -6,6 +6,7 @@
 //! server on a loopback port, since what it does is HTTP.
 
 use crate::common;
+use trip_archive::progress::Progress;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -142,7 +143,9 @@ async fn us40_a_first_backup_is_a_data_directory_a_restore_can_run_on() {
     let url = serve(app).await;
     let target = tempfile::tempdir().unwrap();
 
-    let report = client::run(&options(&url, target.path())).await.unwrap();
+    let report = client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
 
     assert_eq!(report.fetched, 2, "the photo and its thumbnail");
     assert_eq!(report.removed, 0);
@@ -186,11 +189,15 @@ async fn us40_a_later_backup_fetches_only_the_new_photos() {
     let fetches = Arc::new(AtomicUsize::new(0));
     let url = serve(counting_media(app.clone(), fetches.clone())).await;
     let target = tempfile::tempdir().unwrap();
-    client::run(&options(&url, target.path())).await.unwrap();
+    client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
 
     import_trip_with_photo(&app).await;
     fetches.store(0, Ordering::SeqCst);
-    let report = client::run(&options(&url, target.path())).await.unwrap();
+    let report = client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
 
     assert_eq!(report.fetched, 2);
     assert_eq!(
@@ -210,7 +217,9 @@ async fn us40_a_stale_wal_beside_the_old_database_does_not_reach_the_new_one() {
     let (app, _server_dir) = test_app().await;
     let url = serve(app).await;
     let target = tempfile::tempdir().unwrap();
-    client::run(&options(&url, target.path())).await.unwrap();
+    client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
     let db = target.path().join(DB_FILENAME);
     let wal = target.path().join(format!("{DB_FILENAME}-wal"));
     let pool = trip_archive::server::db::create_pool(&db).await.unwrap();
@@ -226,7 +235,9 @@ async fn us40_a_stale_wal_beside_the_old_database_does_not_reach_the_new_one() {
     pool.close().await;
     std::fs::write(&wal, stale).unwrap();
 
-    client::run(&options(&url, target.path())).await.unwrap();
+    client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
 
     assert!(!wal.exists(), "the stale WAL was removed");
     let mut conn = SqliteConnectOptions::new()
@@ -247,13 +258,17 @@ async fn us40_the_photos_of_a_deleted_trip_leave_the_backup() {
     import_trip_with_photo(&app).await;
     let url = serve(app.clone()).await;
     let target = tempfile::tempdir().unwrap();
-    client::run(&options(&url, target.path())).await.unwrap();
+    client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
 
     assert_eq!(
         delete(&app, "/api/trips/1").await.status(),
         StatusCode::NO_CONTENT
     );
-    let report = client::run(&options(&url, target.path())).await.unwrap();
+    let report = client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
 
     assert_eq!(report.removed, 2);
     assert_eq!(trips_in(&target.path().join(DB_FILENAME)).await, 0);
@@ -273,12 +288,14 @@ async fn us40_a_failed_run_leaves_the_previous_backup_as_it_was() {
     import_trip_with_photo(&app).await;
     let url = serve(app.clone()).await;
     let target = tempfile::tempdir().unwrap();
-    client::run(&options(&url, target.path())).await.unwrap();
+    client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
     let before = files_under(target.path());
 
     import_trip_with_photo(&app).await;
     let failing = serve(failing_media_of_trip(app, 2)).await;
-    let result = client::run(&options(&failing, target.path())).await;
+    let result = client::run(&options(&failing, target.path()), &Progress::silent()).await;
 
     assert!(
         matches!(result, Err(BackupError::Client(ClientError::Status { .. }))),
@@ -307,7 +324,9 @@ async fn us40_a_photo_missing_on_the_server_is_reported_not_fatal() {
     let url = serve(app).await;
     let target = tempfile::tempdir().unwrap();
 
-    let report = client::run(&options(&url, target.path())).await.unwrap();
+    let report = client::run(&options(&url, target.path()), &Progress::silent())
+        .await
+        .unwrap();
 
     assert_eq!(report.missing, vec![original.to_str().unwrap().to_owned()]);
     assert_eq!(report.fetched, 1, "the thumbnail still arrived");
@@ -322,7 +341,7 @@ async fn us40_a_wrong_password_is_refused_before_anything_is_written() {
     let mut wrong = options(&url, target.path());
     wrong.password = "not the password".to_owned();
 
-    let result = client::run(&wrong).await;
+    let result = client::run(&wrong, &Progress::silent()).await;
 
     assert!(
         matches!(result, Err(BackupError::Client(ClientError::Refused))),
@@ -341,7 +360,7 @@ async fn us40_a_missing_target_directory_is_an_error_not_created() {
     let parent = tempfile::tempdir().unwrap();
     let missing = parent.path().join("not-mounted");
 
-    let result = client::run(&options(&url, &missing)).await;
+    let result = client::run(&options(&url, &missing), &Progress::silent()).await;
 
     assert!(
         matches!(result, Err(BackupError::NoTarget(_))),

@@ -157,7 +157,7 @@ Stories are grouped by the part of the archive they are about; a story's ID neve
 | [US-113](#us-113--tags-in-the-trip-list)                      | ✅     | Tags in the trip list                        | [Trip list & map](#trip-list--map)                                  |
 | [US-114](#us-114--open-a-maps-item-in-a-new-tab)              | ✅     | Open a map's item in a new tab               | [Trip list & map](#trip-list--map)                                  |
 | [US-115](#us-115--filter-to-map-by-default)                   | ✅     | Filter to map by default                     | [Trip list & map](#trip-list--map)                                  |
-| [US-116](#us-116--progress-messages-from-console-programs)    | 📋     | Progress messages from console programs      | [Hosting & backup](#hosting--backup)                                |
+| [US-116](#us-116--progress-messages-from-console-programs)    | ✅     | Progress messages from console programs      | [Hosting & backup](#hosting--backup)                                |
 
 ### Maintaining this file
 
@@ -2670,7 +2670,7 @@ the HTTP API), ADR-0021 + its 2026-09-19 amendment (the backfill runs inside the
 
 ### US-116 — Progress messages from console programs
 
-**Planned 📋** — As the owner, I want the long-running console programs — `backup` most of all,
+**Done ✅** — As the owner, I want the long-running console programs — `backup` most of all,
 then `qmapshack_export` and `places_build` — to print progress messages while they run, so I can
 follow what they are doing and see that they are still working rather than hung.
 

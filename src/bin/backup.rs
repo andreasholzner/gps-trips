@@ -13,6 +13,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use trip_archive::progress::Progress;
 use trip_archive::server::archive_client;
 use trip_archive::server::backup::client::{self, Options};
 use trip_archive::server::backup::config::{self, BackupConfig};
@@ -58,7 +59,10 @@ async fn main() -> ExitCode {
         password,
         target: config.target,
     };
-    match client::run(&options).await {
+    let progress = Progress::stderr();
+    let result = client::run(&options, &progress).await;
+    progress.finish();
+    match result {
         Ok(report) => {
             // Damage on the server, not a failed backup: the rest arrived.
             for key in &report.missing {

@@ -18,6 +18,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use trip_archive::progress::Progress;
 use trip_archive::server::ground::{self, GroundWriter};
 use trip_archive::server::places::{build, PlaceWriter};
 
@@ -27,19 +28,21 @@ const USAGE: &str =
                      places_build ground <out.sqlite> <extract.osm.pbf>... <water_polygons.shp>\n       \
                      places_build cut-ground <ground.sqlite> <out.sqlite> <track.gpx>...";
 
-async fn run(args: &[String]) -> anyhow::Result<()> {
+async fn run(args: &[String], progress: &Progress) -> anyhow::Result<()> {
     match args {
         [command, out, sources @ ..] if command == "build" && !sources.is_empty() => {
             let mut writer = PlaceWriter::create(Path::new(out)).await?;
             for source in sources {
                 let path = Path::new(source);
                 let found = if path.extension().is_some_and(|ext| ext == "gml") {
-                    build::add_kartverket(&mut writer, path).await?
+                    build::add_kartverket(&mut writer, path, progress).await?
                 } else {
-                    build::add_osm_extract(&mut writer, path).await?
+                    build::add_osm_extract(&mut writer, path, progress).await?
                 };
+                progress.finish();
                 println!("{source}: {found} places");
             }
+            progress.step("Finishing the database");
             writer.finish().await?;
             Ok(())
         }
@@ -51,11 +54,16 @@ async fn run(args: &[String]) -> anyhow::Result<()> {
         [command, out, extracts @ .., sea] if command == "ground" && !extracts.is_empty() => {
             let mut writer = GroundWriter::create(Path::new(out)).await?;
             for extract in extracts {
-                let found = ground::build::add_osm_extract(&mut writer, Path::new(extract)).await?;
+                let found =
+                    ground::build::add_osm_extract(&mut writer, Path::new(extract), progress)
+                        .await?;
+                progress.finish();
                 println!("{extract}: {found} ways and waters");
             }
-            let found = ground::build::add_sea(&mut writer, Path::new(sea)).await?;
+            let found = ground::build::add_sea(&mut writer, Path::new(sea), progress).await?;
+            progress.finish();
             println!("{sea}: {found} pieces of sea");
+            progress.step("Finishing the database");
             writer.finish().await?;
             Ok(())
         }
@@ -71,7 +79,10 @@ async fn run(args: &[String]) -> anyhow::Result<()> {
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args).await {
+    let progress = Progress::stderr();
+    let result = run(&args, &progress).await;
+    progress.finish();
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e:#}");

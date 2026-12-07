@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use trip_archive::progress::Progress;
 
 use crate::common::{import_sample, serve, test_app, TEST_PASSWORD};
 use axum::{
@@ -113,13 +114,13 @@ async fn us51_an_unchanged_trip_has_no_geometry_fetched() {
     let out = tempfile::tempdir().unwrap();
     let cfg = config(&out.path().join("export.db"));
 
-    let first = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let first = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .unwrap();
     assert_eq!(first.inserted, 2);
     assert_eq!(count.load(Ordering::SeqCst), 2, "one geometry per new trip");
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .unwrap();
     assert_eq!(second.skipped, 2);
@@ -133,7 +134,7 @@ async fn us51_a_run_without_the_complete_list_leaves_the_target_untouched() {
     let out = tempfile::tempdir().unwrap();
     let cfg = config(&out.path().join("export.db"));
     let url = serve(app.clone()).await;
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .unwrap();
     let before = snapshot_of(out.path());
@@ -173,7 +174,7 @@ async fn us51_a_run_without_the_complete_list_leaves_the_target_untouched() {
         ),
     ];
     for (case, url, password) in failing {
-        let result = qmapshack::run_export(&url, password, &cfg).await;
+        let result = qmapshack::run_export(&url, password, &cfg, &Progress::silent()).await;
         assert!(result.is_err(), "{case}: {result:?}");
         assert!(
             snapshot_of(out.path()) == before,
@@ -189,15 +190,15 @@ async fn us51_a_run_while_sign_ins_are_locked_out_leaves_the_target_untouched() 
     let out = tempfile::tempdir().unwrap();
     let cfg = config(&out.path().join("export.db"));
     let url = serve(app).await;
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .unwrap();
     let before = snapshot_of(out.path());
 
     for _ in 0..5 {
-        let _ = qmapshack::run_export(&url, "not the password", &cfg).await;
+        let _ = qmapshack::run_export(&url, "not the password", &cfg, &Progress::silent()).await;
     }
-    let result = qmapshack::run_export(&url, TEST_PASSWORD, &cfg).await;
+    let result = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent()).await;
 
     let err = result.expect_err("sign-ins are locked out");
     assert!(
@@ -216,13 +217,13 @@ async fn us51_a_trip_deleted_during_the_run_fails_alone_and_the_next_run_complet
     let cfg = config(&out.path().join("export.db"));
 
     let url = serve(geometry_gone_for(app.clone(), deleted)).await;
-    let first = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let first = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .unwrap();
     assert_eq!((first.inserted, first.failed), (1, 1), "trip {kept} alone");
 
     let url = serve(app).await;
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .unwrap();
     assert_eq!((second.inserted, second.skipped, second.failed), (1, 1, 0));

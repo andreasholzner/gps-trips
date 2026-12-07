@@ -7,6 +7,7 @@
 //! authoritative, so owner-side moves/trashing inside QMapShack are undone).
 
 use crate::common;
+use trip_archive::progress::Progress;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::SqlitePool;
@@ -159,7 +160,7 @@ async fn us37_trip_added_since_last_run_is_inserted_on_the_next_run() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
 
@@ -172,7 +173,7 @@ async fn us37_trip_added_since_last_run_is_inserted_on_the_next_run() {
     )
     .await;
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.inserted, 1, "only the new trip is inserted");
@@ -203,7 +204,7 @@ async fn us37_renamed_trip_is_updated_in_place() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
 
@@ -211,7 +212,7 @@ async fn us37_renamed_trip_is_updated_in_place() {
         .await
         .expect("rename trip");
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.inserted, 0);
@@ -260,7 +261,7 @@ async fn us37_activity_change_moves_the_item_and_refreshes_its_content() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
     let target = open_target(&dir, "export.db").await;
@@ -281,7 +282,7 @@ async fn us37_activity_change_moves_the_item_and_refreshes_its_content() {
     .await
     .expect("change activity type");
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.updated, 1);
@@ -329,7 +330,7 @@ async fn us37_tag_change_updates_keywords_and_comment() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
 
@@ -338,7 +339,7 @@ async fn us37_tag_change_updates_keywords_and_comment() {
         .await
         .expect("tag trip");
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.updated, 1, "a tag edit is a detected change");
@@ -374,13 +375,13 @@ async fn us37_deleted_trip_is_moved_to_qmapshack_trash_once() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
 
     assert!(delete_trip(&archive, doomed).await.expect("delete trip"));
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.removed, 1, "the deleted trip's item is removed");
@@ -400,7 +401,7 @@ async fn us37_deleted_trip_is_moved_to_qmapshack_trash_once() {
     assert!(keep_trash.is_none(), "the surviving trip is untouched");
 
     // An already-trashed item is not counted again on the next run.
-    let third = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let third = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("third run");
     assert_eq!(third.removed, 0);
@@ -419,7 +420,7 @@ async fn us37_unchanged_rerun_is_a_pure_skip_with_identical_bytes() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
     let target = open_target(&dir, "export.db").await;
@@ -431,7 +432,7 @@ async fn us37_unchanged_rerun_is_a_pure_skip_with_identical_bytes() {
             .await
             .unwrap();
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.inserted, 0);
@@ -465,7 +466,7 @@ async fn us37_owner_created_items_and_folders_are_left_untouched() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
 
@@ -514,11 +515,11 @@ async fn us37_owner_created_items_and_folders_are_left_untouched() {
         &points_2023(),
     )
     .await;
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert!(delete_trip(&archive, doomed).await.expect("delete"));
-    let third = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let third = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("third run");
     assert_eq!(third.removed, 1);
@@ -567,7 +568,7 @@ async fn us37_owner_trashed_or_refiled_exported_items_are_restored() {
     )
     .await;
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
 
@@ -593,7 +594,7 @@ async fn us37_owner_trashed_or_refiled_exported_items_are_restored() {
         .await
         .unwrap();
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.updated, 2, "both owner edits are reconciled away");

@@ -21,6 +21,7 @@ use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use trip_archive::progress::Progress;
 use trip_archive::server::archive_client;
 use trip_archive::server::qmapshack::{self, config::ExportConfig};
 
@@ -84,7 +85,11 @@ async fn main() -> ExitCode {
     } else {
         "trip_archive=info"
     };
+    // The log lines clear the progress line out of their way (US-116).
+    let progress = Progress::stderr();
+    let logs = progress.clone();
     tracing_subscriber::fmt()
+        .with_writer(move || logs.log_writer())
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| default_filter.into()),
@@ -114,7 +119,9 @@ async fn main() -> ExitCode {
         }
     };
 
-    let outcome = match qmapshack::run_export(&cfg.url, &password, &cfg).await {
+    let result = qmapshack::run_export(&cfg.url, &password, &cfg, &progress).await;
+    progress.finish();
+    let outcome = match result {
         Ok(outcome) => outcome,
         Err(e) => {
             eprintln!("FAILED: {e:#}");

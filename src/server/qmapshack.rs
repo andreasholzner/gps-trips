@@ -34,6 +34,7 @@ use sqlx::SqliteConnection;
 use time::OffsetDateTime;
 
 use crate::models::{ExportCollection, ExportTrip, Tag};
+use crate::progress::Progress;
 use crate::server::archive_client::ArchiveClient;
 
 use self::config::ExportConfig;
@@ -87,14 +88,18 @@ pub struct ExportOutcome {
 /// failure listing the target's items for a removal pass is also fatal, but
 /// happens after the per-item writes (all idempotent — the next run heals).
 /// Per-item and per-removal failures are logged, counted, and skipped.
+/// Each step is reported to `progress` (US-116).
 pub async fn run_export(
     archive_url: &str,
     password: &str,
     cfg: &ExportConfig,
+    progress: &Progress,
 ) -> anyhow::Result<ExportOutcome> {
+    progress.step("Signing in");
     let archive = ArchiveClient::sign_in(archive_url, password)
         .await
         .context("signing in to the archive")?;
+    progress.step("Reading the archive's trips and collections");
     let trips: Vec<ExportTrip> = archive
         .get_ok(&["api", "export", "trips"])
         .await
@@ -110,6 +115,7 @@ pub async fn run_export(
         .await
         .context("reading the collection list")?;
 
+    progress.step("Opening the QMapShack database");
     let mut target_conn = open_target(cfg).await?;
     let mut folders = Folders::new(target::root_folder_id(&mut target_conn).await?);
 
@@ -121,6 +127,11 @@ pub async fn run_export(
     );
 
     let mut outcome = ExportOutcome::default();
+    progress.step(format!(
+        "Writing {}",
+        how_many(trips.len(), "trip", "trips")
+    ));
+    progress.count("trips", Some(trips.len() as u64));
     for trip in &trips {
         let result = reconcile_trip(&archive, &mut target_conn, cfg, &mut folders, trip).await;
         record(
@@ -128,7 +139,13 @@ pub async fn run_export(
             &format!("trip {} ({:?})", trip.id, trip.name),
             result,
         );
+        progress.advance(0);
     }
+    progress.step(format!(
+        "Writing {}",
+        how_many(collections.len(), "collection", "collections")
+    ));
+    progress.count("collections", Some(collections.len() as u64));
     collections::export_collections(
         &archive,
         &mut target_conn,
@@ -136,11 +153,13 @@ pub async fn run_export(
         &mut folders,
         &collections,
         &mut outcome,
+        progress,
     )
     .await;
 
     // Removal passes: exporter-owned items whose record no longer exists in
     // the lists lose their folder links (→ QMapShack's trash).
+    progress.step("Removing items no longer in the archive");
     let trip_ids: HashSet<i64> = trips.iter().map(|t| t.id).collect();
     remove_stale_items(&mut target_conn, KEYQMS_PREFIX, &trip_ids, &mut outcome).await?;
     collections::remove_stale_items(&mut target_conn, &collections, &mut outcome).await?;
@@ -154,6 +173,11 @@ pub async fn run_export(
         outcome.failed
     );
     Ok(outcome)
+}
+
+/// `count` of a thing, in the singular or plural.
+fn how_many(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
 }
 
 /// Open the target for writing: gate first, back up before any write, and

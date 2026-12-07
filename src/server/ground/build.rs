@@ -11,6 +11,7 @@ use geo::{Coord, Intersects, MultiPolygon, Rect, Simplify};
 
 use super::osm::{ground_from_feature, Ground};
 use super::GroundWriter;
+use crate::progress::Progress;
 use crate::server::gpx::parse_gpx;
 use crate::server::osmium;
 use crate::server::track_boxes;
@@ -29,10 +30,14 @@ const FIXTURE_REACH_M: f64 = 100.0;
 
 /// Adds the ways and water of the OSM extract `pbf` to `writer`, and the
 /// box it covers; how many ways and bodies of water it found.
-pub async fn add_osm_extract(writer: &mut GroundWriter, pbf: &Path) -> anyhow::Result<u64> {
+pub async fn add_osm_extract(
+    writer: &mut GroundWriter,
+    pbf: &Path,
+    progress: &Progress,
+) -> anyhow::Result<u64> {
     writer.add_coverage(extract_box(pbf)?).await?;
 
-    let mut features = osmium::export(pbf, &OSM_FILTERS, "linestring,polygon")?;
+    let mut features = osmium::export(pbf, &OSM_FILTERS, "linestring,polygon", progress)?;
     let mut found = 0;
     for feature in features.by_ref() {
         match ground_from_feature(&feature?) {
@@ -80,17 +85,25 @@ fn parse_box(text: &str) -> Option<Rect> {
 }
 
 /// Adds the sea from the water polygons at `shp`, where the extracts
-/// already added cover it; how many polygons it took.
-pub async fn add_sea(writer: &mut GroundWriter, shp: &Path) -> anyhow::Result<u64> {
+/// already added cover it; how many polygons it took. Each polygon read is
+/// reported to `progress` (US-116).
+pub async fn add_sea(
+    writer: &mut GroundWriter,
+    shp: &Path,
+    progress: &Progress,
+) -> anyhow::Result<u64> {
     let coverage = writer.coverage().to_vec();
     if coverage.is_empty() {
         bail!("add the OSM extracts before the sea: only the sea they cover is kept");
     }
     let mut reader = shapefile::ShapeReader::from_path(shp)
         .with_context(|| format!("opening {}", shp.display()))?;
+    progress.step(format!("Reading the sea from {}", osmium::file_name(shp)));
+    progress.count("polygons", None);
     let mut found = 0;
     for shape in reader.iter_shapes_as::<shapefile::Polygon>() {
         let shape = shape.with_context(|| format!("reading {}", shp.display()))?;
+        progress.advance(0);
         let bbox = shape.bbox();
         let rect = Rect::new(
             Coord {
@@ -169,7 +182,9 @@ mod tests {
             .await
             .expect("coverage");
 
-        let kept = add_sea(&mut writer, &shp).await.expect("read");
+        let kept = add_sea(&mut writer, &shp, &Progress::silent())
+            .await
+            .expect("read");
         writer.finish().await.expect("finished");
 
         assert_eq!(kept, 1);
@@ -188,7 +203,12 @@ mod tests {
             .await
             .expect("a new database");
 
-        let refused = add_sea(&mut writer, &dir.path().join("none.shp")).await;
+        let refused = add_sea(
+            &mut writer,
+            &dir.path().join("none.shp"),
+            &Progress::silent(),
+        )
+        .await;
 
         assert!(refused.is_err());
     }

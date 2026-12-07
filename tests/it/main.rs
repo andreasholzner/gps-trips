@@ -13,6 +13,7 @@ mod us107_tag_summary_holdings;
 mod us108_trip_kind_on_page;
 mod us10_self_host;
 mod us113_tags_in_the_list;
+mod us116_progress;
 mod us11_activity_type;
 mod us12_staged_import;
 mod us13_filter_trips;

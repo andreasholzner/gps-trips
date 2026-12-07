@@ -12,6 +12,7 @@ use sqlx::SqliteConnection;
 use time::OffsetDateTime;
 
 use crate::models::{ExportCollection, ExportCollectionTrack, ExportWaypoint};
+use crate::progress::Progress;
 use crate::server::archive_client::ArchiveClient;
 
 use super::blob::{self, waypoint::WaypointBlobInput};
@@ -45,6 +46,7 @@ pub(super) async fn export_collections(
     folders: &mut Folders,
     collections: &[ExportCollection],
     outcome: &mut ExportOutcome,
+    progress: &Progress,
 ) {
     for collection in collections {
         let folder_path = cfg.resolve_collection_folder_path(&collection.name);
@@ -67,6 +69,7 @@ pub(super) async fn export_collections(
             let what = format!("waypoint {} ({:?})", waypoint.id, waypoint_name(waypoint));
             record(outcome, &what, result);
         }
+        progress.advance(0);
     }
 }
 

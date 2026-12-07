@@ -4,6 +4,7 @@
 //! binary itself is not unit-tested, per the komoot binaries' precedent).
 
 use crate::common;
+use trip_archive::progress::Progress;
 
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{Row, SqlitePool};
@@ -100,7 +101,7 @@ fn points_undated() -> Vec<TrackPoint> {
     ]
 }
 
-fn config_for(dir: &tempfile::TempDir, target_name: &str) -> ExportConfig {
+pub(crate) fn config_for(dir: &tempfile::TempDir, target_name: &str) -> ExportConfig {
     let target = dir.path().join(target_name);
     // US-39: every ActivityType (incl. unknown) and TripKind must have an
     // explicit mapping, or ExportConfig::from_toml_str rejects the config.
@@ -191,7 +192,7 @@ async fn us36_export_writes_every_trip_as_a_track_item_in_configured_folders() {
     .await;
 
     let cfg = config_for(&dir, "export.db");
-    let outcome = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let outcome = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("export succeeds");
     assert_eq!(outcome.inserted, 3);
@@ -309,9 +310,14 @@ async fn us36_version_gate_fails_clearly_without_writing_anything() {
     drop(conn);
     let bytes_before = std::fs::read(&target_path).expect("target bytes");
 
-    let err = qmapshack::run_export(&url, TEST_PASSWORD, &config_for(&dir, "export.db"))
-        .await
-        .expect_err("mismatched version must refuse the export");
+    let err = qmapshack::run_export(
+        &url,
+        TEST_PASSWORD,
+        &config_for(&dir, "export.db"),
+        &Progress::silent(),
+    )
+    .await
+    .expect_err("mismatched version must refuse the export");
 
     let message = format!("{err:#}");
     assert!(message.contains('7'), "names the found version: {message}");
@@ -339,9 +345,14 @@ async fn us36_bootstraps_a_missing_target_with_full_schema() {
     )
     .await;
 
-    let outcome = qmapshack::run_export(&url, TEST_PASSWORD, &config_for(&dir, "fresh.db"))
-        .await
-        .expect("export bootstraps a missing target");
+    let outcome = qmapshack::run_export(
+        &url,
+        TEST_PASSWORD,
+        &config_for(&dir, "fresh.db"),
+        &Progress::silent(),
+    )
+    .await
+    .expect("export bootstraps a missing target");
     assert_eq!(outcome.inserted, 1);
 
     let target = open_target(&dir, "fresh.db").await;
@@ -410,12 +421,12 @@ async fn us36_rerun_skips_already_exported_trips() {
     .await;
 
     let cfg = config_for(&dir, "export.db");
-    let first = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let first = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
     assert_eq!(first.inserted, 2);
 
-    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    let second = qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
     assert_eq!(second.inserted, 0, "nothing new to insert");
@@ -447,7 +458,7 @@ async fn us36_creates_rolling_backup_and_prunes_by_retention() {
 
     // First run bootstraps the target (no backup of a file that didn't exist).
     let cfg = config_for(&dir, "export.db");
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("first run");
     assert_eq!(backup_files(&dir), Vec::<String>::new());
@@ -474,7 +485,7 @@ async fn us36_creates_rolling_backup_and_prunes_by_retention() {
 
     // Second run backs up the existing target, then prunes: the union of
     // {recent} and {3 newest} is {new, recent1, recent2} — ancients go.
-    qmapshack::run_export(&url, TEST_PASSWORD, &cfg)
+    qmapshack::run_export(&url, TEST_PASSWORD, &cfg, &Progress::silent())
         .await
         .expect("second run");
 
@@ -513,9 +524,14 @@ async fn us36_per_item_failure_continues_and_is_reported() {
         .await
         .expect("corrupt one trip's geometry");
 
-    let outcome = qmapshack::run_export(&url, TEST_PASSWORD, &config_for(&dir, "export.db"))
-        .await
-        .expect("the run itself completes");
+    let outcome = qmapshack::run_export(
+        &url,
+        TEST_PASSWORD,
+        &config_for(&dir, "export.db"),
+        &Progress::silent(),
+    )
+    .await
+    .expect("the run itself completes");
     assert_eq!(outcome.inserted, 1);
     assert_eq!(outcome.failed, 1, "the corrupted trip is reported");
 
