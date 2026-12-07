@@ -155,6 +155,7 @@ Stories are grouped by the part of the archive they are about; a story's ID neve
 | [US-111](#us-111--komoot-privacy-on-the-trip-page)            | ✅     | Komoot privacy on the trip page              | [Trip page](#trip-page)                                             |
 | [US-112](#us-112--add-a-tag-to-the-selection-in-one-step)     | ✅     | Add a tag to the selection in one step       | [Tags](#tags)                                                       |
 | [US-113](#us-113--tags-in-the-trip-list)                      | ✅     | Tags in the trip list                        | [Trip list & map](#trip-list--map)                                  |
+| [US-116](#us-116--progress-messages-from-console-programs)    | 📋     | Progress messages from console programs      | [Hosting & backup](#hosting--backup)                                |
 
 ### Maintaining this file
 
@@ -2664,6 +2665,19 @@ another is named, as for `backup`.
 **Decisions:** US-51 → ADR-0022 + its 2026-09-19 amendment (the exporter reads the archive through
 the HTTP API), ADR-0021 + its 2026-09-19 amendment (the backfill runs inside the instance), ADR-0010
 (the shared password the exporter signs in with)
+
+### US-116 — Progress messages from console programs
+
+**Planned 📋** — As the owner, I want each console program — most importantly `backup` — to
+print progress messages while it runs, so I can follow what it is doing and see that it is still
+working rather than hung.
+
+**Notes:** Covers every command run from the laptop or inside the instance: `backup` (US-40), the
+QMapShack export and the backfills (US-51), the Komoot check and the place index build. `backup`
+matters most because fetching the snapshot and many photos can run for minutes without a word.
+Open: what a message shows (step, count done of total, bytes) and how often; whether output
+differs when not attached to a terminal (e.g. a cron log) and whether a `--quiet` switch is
+wanted.
 
 Deliberately *not* stories here: object storage for photo blobs is a cost decision, not a
 functional one (the volume works, it just bills per GB) and belongs to **US-17**, whose current
