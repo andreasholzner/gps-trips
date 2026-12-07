@@ -2670,16 +2670,31 @@ the HTTP API), ADR-0021 + its 2026-09-19 amendment (the backfill runs inside the
 
 ### US-116 — Progress messages from console programs
 
-**Planned 📋** — As the owner, I want each console program — most importantly `backup` — to
-print progress messages while it runs, so I can follow what it is doing and see that it is still
-working rather than hung.
+**Planned 📋** — As the owner, I want the long-running console programs — `backup` most of all,
+then `qmapshack_export` and `places_build` — to print progress messages while they run, so I can
+follow what they are doing and see that they are still working rather than hung.
 
-**Notes:** Covers every command run from the laptop or inside the instance: `backup` (US-40), the
-QMapShack export and the backfills (US-51), the Komoot check and the place index build. `backup`
-matters most because fetching the snapshot and many photos can run for minutes without a word.
-Open: what a message shows (step, count done of total, bytes) and how often; whether output
-differs when not attached to a terminal (e.g. a cron log) and whether a `--quiet` switch is
-wanted.
+**Acceptance criteria:**
+- Each program prints a line when a step starts: for `backup` signing in, downloading the
+  snapshot, fetching photos and removing photos the snapshot no longer names; for
+  `qmapshack_export` reading the archive, writing trips, writing collections and removing stale
+  items; for `places_build` each source or extract it reads, including each run of `osmium`.
+- In a terminal, a step that loops over many items shows one line that updates in place, at most a
+  few times a second:
+  - `backup`: photos fetched of those to fetch, data downloaded so far, the download rate and an
+    estimate of the time left. If the rate and time left are not possible with reasonable effort,
+    the count and data downloaded are enough.
+  - `qmapshack_export`: trips written of the total, then collections written of the total.
+  - `places_build`: the time elapsed in the current step, and the number of features read so far
+    where the program reads them itself rather than waiting on `osmium`.
+- When the output is not a terminal (cron, a log file), the programs print only the step lines and
+  the final summary, without the in-place line, so a log stays short and shows where a run stopped.
+- Progress goes to stderr. The final summary stays on stdout and the errors on stderr, as today, so
+  redirecting stdout still captures just the summary.
+- There is no switch to turn progress off.
+
+**Notes:** `komoot_backfill` already prints a line per tour; it, `photo_taken_at_backfill` and
+`komoot_check` are left as they are.
 
 Deliberately *not* stories here: object storage for photo blobs is a cost decision, not a
 functional one (the volume works, it just bills per GB) and belongs to **US-17**, whose current
